@@ -1,0 +1,107 @@
+/*************************************************
+ * Decrypt function
+ * Reverses ESP32 obfuscation:
+ * originalChar + randomChar + randomNumber
+ *************************************************/
+function decryptData(obfuscated) {
+  if (!obfuscated) return "";
+  var original = "";
+  for (var i = 0; i < obfuscated.length; i += 3) {
+    original += obfuscated[i];
+  }
+  return original;
+}
+
+/*************************************************
+ * Main attendance updater
+ *************************************************/
+function updateAttendanceIfOpen() {
+
+  // Session IDs mapped to sheet names
+  var subjects = {
+    "MOBILE PROGRAMMING": "Mobile_programming",
+    "IOT": "IoT_Programmin"
+  };
+
+  var spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  var statusURL = "https://rfid-attend-default-rtdb.firebaseio.com/current_session/status.json";
+
+  // ================= CHECK SYSTEM STATUS =================
+  try {
+    var statusResponse = UrlFetchApp.fetch(statusURL);
+    var status = JSON.parse(statusResponse.getContentText());
+
+    if (status !== true) {
+      Logger.log("System is CLOSED. Attendance not updated.");
+      return;
+    }
+  } catch (e) {
+    Logger.log("Error fetching system status: " + e);
+    return;
+  }
+
+  // ================= LOOP THROUGH SUBJECTS =================
+  for (var sheetName in subjects) {
+
+    var sessionID = subjects[sheetName];
+    var sheet = spreadsheet.getSheetByName(sheetName);
+
+    if (!sheet) {
+      sheet = spreadsheet.insertSheet(sheetName);
+    }
+
+    // ================= ADD HEADERS IF EMPTY =================
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, 4)
+        .setValues([["ID", "Name", "Time", "Week"]])
+        .setFontWeight("bold")
+        .setFontColor("red")
+        .setBackground("yellow")
+        .setHorizontalAlignment("center");
+    }
+
+    // ================= PREVENT DUPLICATES =================
+    var lastRow = sheet.getLastRow();
+    var existingKeys = new Set();
+
+    if (lastRow > 1) {
+      var existingData = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+      existingData.forEach(function(row) {
+        existingKeys.add(row[0] + "_" + row[3]); // ID + Week
+      });
+    }
+
+    var firstEmptyRow = lastRow + 1;
+    var firebaseURL = "https://rfid-attend-default-rtdb.firebaseio.com/root/attendance/" + sessionID + ".json";
+
+    // ================= FETCH FIREBASE DATA =================
+    try {
+      var response = UrlFetchApp.fetch(firebaseURL);
+      var data = JSON.parse(response.getContentText());
+
+      for (var uid in data) {
+        var student = data[uid];
+
+        // 🔓 Decrypt data before using it
+        var decID   = decryptData(student.id);
+        var decName = decryptData(student.name);
+        var decTime = decryptData(student.time);
+        var decWeek = decryptData(student.week);
+
+        var key = decID + "_" + decWeek;
+
+        // ================= INSERT ONLY NEW RECORDS =================
+        if (!existingKeys.has(key)) {
+          sheet.getRange(firstEmptyRow, 1, 1, 4)
+               .setValues([[decID, decName, decTime, decWeek]]);
+          existingKeys.add(key);
+          firstEmptyRow++;
+        }
+      }
+
+    } catch (e) {
+      Logger.log("Error fetching data for " + sheetName + ": " + e);
+      sheet.getRange(firstEmptyRow, 1).setValue("Error fetching data");
+    }
+  }
+}

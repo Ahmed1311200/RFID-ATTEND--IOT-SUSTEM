@@ -1,0 +1,12 @@
+=================google sheet======================
+https://docs.google.com/spreadsheets/d/1dOZ0o847up-LyXTESZtm7HOncdDq7C7N2-t7I7GjTs4/edit?usp=sharing
+
+===================================================
+
+=================fire base=========================
+https://console.firebase.google.com/project/rfid-attend/database/rfid-attend-default-rtdb/data
+====================================================
+
+=================mobile app==========================
+https://github.com/iammohamedgaber/iot_progect
+=====================================================
